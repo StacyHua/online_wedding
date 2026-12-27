@@ -20,9 +20,24 @@ const fade=async(z,x,zz)=>{if(seat)up();busy=true;goal=null;$('veil').classList.
 const tip=t=>{$('tip').textContent=t;$('tip').style.opacity=1;clearTimeout(tip.t);tip.t=setTimeout(()=>$('tip').style.opacity=0,4600)};
 /* 快速前往 */
 const toBye=()=>fade('bye',-6.5,52.4),toHall=()=>fade('hall',0,12.6),toFoyer=()=>fade('foyer',0,17.6);
-const freeSeat=()=>seats.filter(q=>!q.who).sort((a,b)=>Math.hypot(a.x-pos.x,a.z-pos.z)-Math.hypot(b.x-pos.x,b.z-pos.z))[0];
+/* 選座位：長輩坐前排主桌，朋友坐後排，平輩親戚都可以；鏡頭拉遠讓賓客自己挑 */
+let picking=false,pickT=-1,picked=null,pins=[];
+const okSeat=q=>{const front=q.z<3.5;return guest_.kind=='長輩'?front:guest_.kind=='朋友'?!front:true};
+const openSeats=()=>{const a=seats.filter(q=>!q.who&&okSeat(q));return a.length?a:seats.filter(q=>!q.who)};
+const freeSeat=()=>openSeats().sort((a,b)=>Math.hypot(a.x-pos.x,a.z-pos.z)-Math.hypot(b.x-pos.x,b.z-pos.z))[0];
 const goSit=q=>walkTo(q.x-Math.sin(q.a)*1.05,q.z-Math.cos(q.a)*1.05,()=>q.who||sitDown(q));
-const GO={foyer:{報到:()=>walkTo(-5.6,34.2,signIn),照片:()=>walkTo(...BKS[0]),留言:()=>walkTo(...NOTE_AT,()=>open_('note')),進婚宴會場:()=>walkTo(0,16.4,()=>enter())},hall:{找新人:()=>walkTo(0,-5,()=>toast()),找位子:()=>goSit(freeSeat()),回大廳:toFoyer},bye:{排隊合照:()=>joinQ(),回婚宴會場:toHall,回大廳:toFoyer}};
+const tall=()=>innerWidth<=innerHeight;
+const drawPins=()=>{const box=$('pins'),free=openSeats(),byT=tall()&&pickT<0;box.replaceChildren();pins=[];$('seatsB').hidden=pickT<0;
+ const mk=(tag,c,t,x,y,z,go)=>{const e=document.createElement(tag);e.className=c;e.append(...t);if(go){e.type='button';e.onclick=go}box.append(e);pins.push({e,v:new T.Vector3(x,y,z)});return e};
+ for(let k=0;k<8;k++){const mine=free.filter(q=>seats.indexOf(q)/6>>0==k),t=tables[k],n=k<4?'主桌':'親友桌',S_=(s)=>{const e=document.createElement('small');e.textContent=s;return e};
+  if(byT){if(mine.length)mk('button','tb',[n,S_(`剩 ${mine.length} 位`)],t.x,.9,t.z,()=>{pickT=k;drawPins()})}
+  else if(pickT<0||pickT==k){if(pickT<0)mk('span','tn',[n],t.x,1.2,t.z);mine.forEach((q,i)=>mk('button','pin',['空位'],q.x,.7,q.z,()=>endPick(q)).setAttribute('aria-label',`${n}，空位 ${i+1}`))}}
+ $('seatsT').textContent=byT?'想坐哪一桌呢？':'請選一個空位';$('seatsS').textContent=guest_.kind=='長輩'?'長輩請坐前面的主桌':guest_.kind=='朋友'?'朋友請坐後面的親友桌':'喜歡哪一桌都可以'};
+const pickSeat=()=>{if(busy)return;if(seat)up();goal=null;unstick();for(const k in keys)delete keys[k];picking=busy=true;picked=null;pickT=-1;shot='seats';$('hud').classList.add('q');$('seats').hidden=false;drawPins()};
+const endPick=q=>{picking=busy=false;shot=null;$('hud').classList.remove('q');$('seats').hidden=true;if(q){picked=q;goSit(q);if(easy){ezP=EZ()[0];ezT=ezN=0}}};
+$('seatsX').onclick=()=>endPick();$('seatsB').onclick=()=>{pickT=-1;drawPins()};addEventListener('resize',()=>{if(picking){pickT=-1;drawPins()}});
+const placePins=()=>{if(!picking)return;for(const{e,v}of pins){V.copy(v).project(cam);const half=e.offsetWidth/2+6,x=Math.max(half,Math.min(innerWidth-half,(V.x+1)/2*innerWidth));e.style.transform=`translate(${x}px,${(1-V.y)/2*innerHeight}px) translate(-50%,-50%)`}};
+const GO={foyer:{報到:()=>walkTo(-5.6,34.2,signIn),照片:()=>walkTo(...BKS[0]),留言:()=>walkTo(...NOTE_AT,()=>open_('note')),進婚宴會場:()=>walkTo(0,16.4,()=>enter())},hall:{找新人:()=>walkTo(0,-5,()=>toast()),找位子:()=>picked&&!picked.who?goSit(picked):pickSeat(),回大廳:toFoyer},bye:{排隊合照:()=>joinQ(),回婚宴會場:toHall,回大廳:toFoyer}};
 const chips=()=>$('chips').innerHTML=Object.keys(GO[zone]).filter(k=>!(k=='找新人'&&done.exit)).map(k=>`<button>${k}</button>`).join('');
 $('chips').onclick=e=>{const b=e.target.closest('button');if(!b||busy)return;if(seat)up();if(b.textContent!='排隊合照')leaveQ();GO[zone][b.textContent]()};
 
@@ -32,7 +47,7 @@ const setEasy=v=>{easy=v;document.body.classList.toggle('easy',v);$('ezb').textC
 $('ezb').onclick=()=>{ezOff=easy;setEasy(!easy)};
 const EZ=()=>{const book=(k,i,t)=>[t,()=>walkTo(...BKS[i],()=>openBook(k)),()=>done['b'+k]=1];
  if(zone=='foyer')return!myName?['去報到簽名',GO.foyer.報到]:!done.b紅?book('紅',0,'看中式婚紗照'):!done.b白?book('白',1,'看西式婚紗照'):!done.note?['留言給新人',GO.foyer.留言,()=>done.note=1]:done.photo?['離開婚禮',()=>leaveSite()]:['進婚宴會場',GO.foyer.進婚宴會場];
- if(zone=='hall')return done.photo?['離開婚禮',()=>leaveSite()]:done.exit?['去跟新人合照',toBye]:!done.toast?['跟新人敬酒',()=>{if(seat)up();GO.hall.找新人()}]:seat||done.full?['吃飯中，請慢用']:['坐下來吃飯',GO.hall.找位子];
+ if(zone=='hall')return done.photo?['離開婚禮',()=>leaveSite()]:done.exit?['去跟新人合照',toBye]:!done.toast?['跟新人敬酒',()=>{if(seat)up();GO.hall.找新人()}]:seat||done.full?['吃飯中，請稍等一下']:['坐下來吃飯',GO.hall.找位子];
  return done.photo?['離開婚禮',()=>leaveSite()]:inQ()?['排隊中，請等一下']:['排隊跟新人合照',()=>joinQ()]};
 $('ez').onclick=()=>{if(busy||ezP)return;const e=EZ();if(e[1]){ezP=e[0];ezT=ezN=0;dest=null;e[1]()}};$('ezs').onclick=()=>{if(busy)return;goal=null;ezP=null;EZ()[2]?.()};
 const ezStep=dt=>{if(!easy)return;const e=EZ();if(ezP&&(busy||e[0]!=ezP))ezP=null;
@@ -68,7 +83,7 @@ async function toast(){busy=true;shot='couple';goal=null;me.setHold('酒杯');me
  if(k==0)await say('浩晟',`謝謝${call()}！我們敬${y}一杯。`);else if(k==1){YT.cheer=HS.cheer=1;await say('湧婷',`哎呀，害羞啦～謝謝${call()}！我們敬${y}一杯。`)}else{HS.cheer=.8;await say('浩晟',elder()?`謝謝${call()}，我們一定會的！敬您一杯。`:'一定會的！八年都一起走過來了，接下來換一輩子。敬你一杯！')}
  const h0=[HS,YT].map(p=>[p.root.position.clone(),p.root.rotation.y]);pos.set(-1.2,.4,-7.0);HS.root.position.set(0,.4,-8.0);HS.root.rotation.y=0;YT.root.position.set(1.2,.4,-7.0);YT.root.rotation.y=-.55;
  await clink();shot='couple';[HS,YT].forEach((p,i)=>{p.root.position.copy(h0[i][0]);p.root.rotation.y=h0[i][1]});pos.set(0,0,-5.2);
- await say('湧婷',`菜都上桌了，${call()}快找個位子坐下來吃吧！`);done.toast=1;me.setHold(cfg.hold);hush()}
+ await say('湧婷',`菜都上桌了，${call()}快找個位子坐下來吃吧！`);done.toast=1;me.setHold(cfg.hold);hush();if(!done.full)pickSeat()}
 const _v=new T.Vector3(),_q=new T.Quaternion(),DN=new T.Vector3(0,-1,0);
 const clinkStep=dt=>{const o=cl.t;cl.t+=dt;const t=cl.t,e=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)};me.root.rotation.y=.55;
  [me,HS,YT].forEach((p,i)=>{const s=[-1,0,1][i],far=.62*(1-e((t-.55)/.3)),jig=t>.85&&t<1.15?Math.sin((t-.85)*42)*.02:0,W1=_v.set(s*(.17+far),1.36+(i==1?.05:0)+jig,-5.95-(i==1?.16+far*.5:0));p.b.rotation.x=.1*e(t/.5);p.root.updateMatrixWorld(true);const c1=p.b.worldToLocal(W1.clone()),c0=new T.Vector3(.5,.5,.76),mo=new T.Vector3(0,.98,.92),dr=e((t-2.2)/.45)*(1-e((t-3.25)/.35)),up_=e(t/.5)*(1-e((t-2.1)/.4)),at=c0.lerp(c1,up_).lerp(mo,dr);
@@ -76,12 +91,12 @@ const clinkStep=dt=>{const o=cl.t;cl.t+=dt;const t=cl.t,e=x=>{x=Math.min(1,Math.
  if(o<.85&&t>=.85){petals(120,0,-6.4,6);for(const p of people)if(p.home==hall&&p!=HS&&p!=YT)p.cheer=1+Math.random()}
  if(t>3.7){for(const p of[me,HS,YT]){p.arms.forEach(a=>a.scale.set(1,1,1));p.b.rotation.x=0;if(p.cup){p.cup.position.set(.5,.5,.76);p.cup.rotation.x=0}}const f=cl.f;cl=null;f()}};
 const enter=async()=>{if(busy)return;busy=true;goal=null;$('hud').classList.add('q');hall.visible=true;doorGo=true;pos.x=0;me.root.rotation.y=PI;await wait(1500);$('veil').classList.add('on');await wait(520);setZone('hall',0,12.6);$('veil').classList.remove('on');hush()};
-const sitDown=q=>{seat=q;q.who=me;pos.set(q.x,.42,q.z);me.root.rotation.y=q.a;me.sit=true;me.eat=0;goal=null;done.sit=1;tip('坐好了！開動囉')};
+const sitDown=q=>{seat=q;q.who=me;pos.set(q.x,.42,q.z);me.root.rotation.y=q.a;me.sit=true;me.eat=0;goal=null;done.sit=1;picked=null;tip('坐好了！慢慢享用喜宴')};
 const up=()=>{seat.who=null;const a=seat.a;pos.set(seat.x-Math.sin(a)*1.02,0,seat.z-Math.cos(a)*1.02);seat=null;me.sit=false;me.eat=undefined};
 /* 吃飽度：坐著吃才會增加，站起來會先停住；吃飽又敬過酒，大聲公才廣播，新人接著走紅毯出場 */
 let fed=0,fullT_=0,walkT=0,exitT=-1,film=false;
 const eatStep=dt=>{if(seat&&me.eat<0&&fed<1){fed=Math.min(1,fed+dt/13);if(fed==1){done.full=1;tip(done.toast?'吃飽了！好滿足':'吃飽了！去舞台前跟新人敬杯酒吧')}}
- if(done.full&&!busy)fullT_+=dt;const e=$('eat'),v=zone=='hall'&&fed>0&&fullT_<3;if(e.hidden==v)e.hidden=!v;if(v){e.querySelector('b').style.transform=`scaleX(${fed})`;const s=e.firstElementChild,x=fed==1?'吃飽了！':fed>.75?'快吃飽了':fed>.35?'越吃越香':'剛開動';if(s.textContent!=x)s.textContent=x}
+ if(done.full&&!busy)fullT_+=dt;const e=$('eat'),v=zone=='hall'&&fed>0&&fullT_<3;if(e.hidden==v)e.hidden=!v;if(v){e.querySelector('b').style.transform=`scaleX(${fed})`;const s=e.firstElementChild,x=fed==1?'吃飽了！':fed>.75?'快吃飽了':fed>.35?'越吃越香':'剛開動';if(s.textContent!=x)s.textContent=x;const n=e.lastElementChild,y=fed==1?'':seat?'正在享用喜宴，請稍等一下':'坐下來才能繼續吃喔';if(n.textContent!=y)n.textContent=y}
  if(zone=='hall'&&!busy&&done.full&&done.toast&&!done.horn&&!done.photo&&(walkT+=dt)>3.2){horn();exitT=0;film=busy=true;goal=null;unstick();for(const k in keys)delete keys[k];$('hud').classList.add('q','film')}};
 const gone_=()=>{exitT=-1;aisle=false;HS.off=YT.off=true;HS.mv=YT.mv=false;if(shot=='walk')shot=null;if(film){film=busy=false;$('hud').classList.remove('q','film')}};
 const exitStep=dt=>{if(exitT<0||zone!='hall')return;const o=exitT;exitT+=dt;if(exitT<2.4)return;
@@ -97,7 +112,7 @@ const askFull=()=>{done.asked=1;$('fullT').textContent=`${call()}，吃飽了嗎
 $('fullB').onclick=e=>{const b=e.target.closest('[data-f]');if(!b)return;close_();if(b.dataset.f=='go')toBye()};
 /* 靠近就出現的動作 */
 const SPOT=[['foyer',-5.6,33.7,2.1,'報到',signIn],['foyer',...BKS[0],1.5,'翻開中式婚紗照',()=>openBook('紅')],['foyer',...BKS[1],1.5,'翻開西式婚紗照',()=>openBook('白')],['foyer',...NOTE_AT,1.9,'寫留言',()=>open_('note')],['foyer',0,15,2.9,'推開大門',()=>enter()],['hall',0,-6.6,2.6,'敬酒',()=>toast()],['hall',0,15,2.1,'我吃飽了',()=>askFull()]];
-const findAct=()=>{if(seat)return['起身',up];if(zone=='bye')return inQ()?['離開隊伍',leaveQ]:pos.x<1&&pos.z<54?['排隊合照',()=>joinQ()]:null;let b=null,bd=9;for(const[z,x,zz,r,l,f]of SPOT)if(z==zone&&!(l=='敬酒'&&done.exit)){const d=Math.hypot(pos.x-x,pos.z-zz);if(d<r&&d<bd){bd=d;b=[l,f]}}if(b||zone!='hall')return b;bd=1.5;for(const q of seats)if(!q.who){const d=Math.hypot(q.x-pos.x,q.z-pos.z);if(d<bd){bd=d;b=['入座',()=>sitDown(q)]}}return b};
+const findAct=()=>{if(seat)return['起身',up];if(zone=='bye')return inQ()?['離開隊伍',leaveQ]:pos.x<1&&pos.z<54?['排隊合照',()=>joinQ()]:null;let b=null,bd=9;for(const[z,x,zz,r,l,f]of SPOT)if(z==zone&&!(l=='敬酒'&&done.exit)){const d=Math.hypot(pos.x-x,pos.z-zz);if(d<r&&d<bd){bd=d;b=[l,f]}}if(b||zone!='hall')return b;bd=1.5;for(const q of seats)if(!q.who&&okSeat(q)){const d=Math.hypot(q.x-pos.x,q.z-pos.z);if(d<bd){bd=d;b=['入座',()=>sitDown(q)]}}return b};
 $('act').onclick=()=>{if(!busy&&act)act[1]()};$('hop').onclick=()=>{if(!busy&&!(me.wave>0))wave()};$('leave').onclick=()=>leaveSite();
 const leaveSite=()=>{if(parent!==self)parent.postMessage({wed:'leave'},'*');else location.href='../index.html#bye'};
 const pet=[],pg=new T.CircleGeometry(.09,8),pc=['#f7c9bd','#f0a094','#ffe9d8','#e8bb62'].map(c=>new T.MeshBasicMaterial({color:C(c),side:2}));
@@ -113,7 +128,7 @@ const stick=(x,y)=>{if(easy)return;const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}$('
 const unstick=()=>{joy.x=joy.y=0;$('knob').style.transform=''};
 {const j=$('joy');let id=null;const mv=e=>{const b=j.getBoundingClientRect();stick((e.clientX-b.left-b.width/2)/44,(e.clientY-b.top-b.height/2)/44)};j.onpointerdown=e=>{if(busy)return;id=e.pointerId;try{j.setPointerCapture(id)}catch{}mv(e);e.preventDefault()};j.onpointermove=e=>{if(e.pointerId===id&&!busy)mv(e)};j.onpointerup=j.onpointercancel=j.onlostpointercapture=()=>{id=null;unstick()}}
 const ray=new T.Raycaster(),gp=new T.Plane(new T.Vector3(0,1,0),0);let down=null,lx=0;
-const tap=e=>{if(easy){$('ez').animate([{transform:'scale(1)'},{transform:'scale(1.06)'},{transform:'scale(1)'}],{duration:320});return}ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),cam);const v=new T.Vector3();if(!ray.ray.intersectPlane(gp,v))return;if(seat)up();leaveQ();if(zone=='hall'){const q=seats.find(q=>!q.who&&Math.hypot(q.x-v.x,q.z+.25-v.z)<.8);if(q)return goSit(q)}walkTo(v.x,v.z)};
+const tap=e=>{if(easy){$('ez').animate([{transform:'scale(1)'},{transform:'scale(1.06)'},{transform:'scale(1)'}],{duration:320});return}ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),cam);const v=new T.Vector3();if(!ray.ray.intersectPlane(gp,v))return;if(seat)up();leaveQ();if(zone=='hall'){const q=seats.find(q=>!q.who&&Math.hypot(q.x-v.x,q.z+.25-v.z)<.8);if(q&&!okSeat(q))return tip(guest_.kind=='長輩'?'長輩請坐前面的主桌喔':'前面是長輩的主桌，請選後面的位子');if(q)return goSit(q)}walkTo(v.x,v.z)};
 cv.onpointerdown=e=>{down={x:e.clientX,y:e.clientY,d:false};lx=e.clientX;try{cv.setPointerCapture(e.pointerId)}catch{}};
 cv.onpointermove=e=>{if(!down)return;if(mode=='make'){spin+=(e.clientX-lx)*.012;lx=e.clientX;return}if(busy)return;const x=e.clientX-down.x,y=e.clientY-down.y;if(down.d||Math.hypot(x,y)>14){down.d=true;stick(x/60,y/60)}};
 cv.onpointerup=e=>{if(down&&!down.d&&mode=='play'&&!busy)tap(e);down=null;unstick()};cv.onpointercancel=()=>{down=null;unstick()};
@@ -133,10 +148,10 @@ const CHAT={hall:['新郎真是帥氣','新娘好漂亮呀','請問這桌還有�
 const POSED=['謝謝招待，我吃好飽呀！','要幸福喔！','百年好合！'],SHOOT=['來笑一個！','給我一個搞笑的表情','很好很好，再一張喔'];let nShoot=0;
 const speak=(p,x,t=2.6)=>{const b=bub.find(b=>b.p==p)||bub.find(b=>!b.p)||[...bub].sort((a,b)=>a.t-b.t)[0];b.p=p;b.t=t;b.e.style.opacity=0;b.e.textContent=x};
 const bub=[...document.querySelectorAll('.bub')].map(e=>({e,p:null,t:0}));let nextB=1.5;const V=new T.Vector3();
-const place=(e,p,h,dy=0)=>{V.setFromMatrixPosition(p.root.matrixWorld);V.y+=h;V.project(cam);if(p==cam3||p==turn&&p!=me){const k=1-190/innerWidth;V.x=Math.max(-k,Math.min(k,V.x))}const ok=V.z<1&&Math.abs(V.x)<.94&&V.y<.86&&V.y>-.75;e.style.transform=`translate(${((V.x+1)/2*innerWidth).toFixed(1)}px,${((1-V.y)/2*innerHeight).toFixed(1)}px) translate(-50%,-100%) translateY(${dy}px)`;return ok};
+const place=(e,p,h,dy=0)=>{V.setFromMatrixPosition(p.root.matrixWorld);V.y+=h;V.project(cam);if(e.id=='eat'){const k=1-(e.offsetWidth+20)/innerWidth;V.x=Math.max(-k,Math.min(k,V.x))}if(p==cam3||p==turn&&p!=me){const k=1-190/innerWidth;V.x=Math.max(-k,Math.min(k,V.x))}const ok=V.z<1&&Math.abs(V.x)<.94&&V.y<.86&&V.y>-.75;e.style.transform=`translate(${((V.x+1)/2*innerWidth).toFixed(1)}px,${((1-V.y)/2*innerHeight).toFixed(1)}px) translate(-50%,-100%) translateY(${dy}px)`;return ok};
 const chat=(dt)=>{nextB-=dt;if(nextB<0&&(!busy||film)){nextB=(zone=='foyer'?.7:1)+Math.random()*1.3;const b=(zone!='bye'||bub.filter(b=>!b.p).length>1)&&bub.find(b=>!b.p),c=people.filter(p=>!p.off&&p!=turn&&(zone!='bye'||Q.includes(p))&&p.home==ZN[zone].g&&![HS,YT,host,HB,YB,cam3].includes(p)&&!bub.some(b=>b.p==p)&&(film?Math.abs(p.root.position.z-HS.root.position.z)<6:p.root.position.distanceTo(pos)<12&&p.root.position.z<pos.z+1));if(b&&c.length){b.p=pick(c);b.t=3.2;b.e.textContent=pick((aisle&&zone=='hall'?['新人要走紅毯了！','快看，好美喔','恭喜恭喜！','要幸福喔！','我們等等去合照']:CHAT[zone]).filter(x=>!bub.some(o=>o.p&&o.e.textContent==x)));b.p.cheer=.35}}
  for(const b of bub)if(b.p){b.t-=dt;const ok=place(b.e,b.p,2.35,b.p==turn&&innerWidth<innerHeight?-40:0);b.e.style.opacity=ok&&b.t>.3&&(!busy||film)&&mode=='play'?1:0;if(b.t<0||b.p.home!=ZN[zone].g){b.p=null;b.e.style.opacity=0}}
- const e=$('eat'),t=$('tag');if(!e.hidden)e.style.opacity=!opened&&!shot&&place(e,me,2.1)?1:0;t.style.opacity=myName&&mode=='play'&&!opened&&!shot&&place(t,me,2.2,e.hidden?0:-50)?1:0};
+ const e=$('eat'),t=$('tag');placePins();if(!e.hidden)e.style.opacity=!opened&&!shot&&place(e,me,2.1)?1:0;t.style.opacity=myName&&mode=='play'&&!opened&&!shot&&place(t,me,2.2,e.hidden?0:-(e.offsetHeight+6))?1:0};
 const look=new T.Vector3();let stuck=0,hint_='';
 /* 地上的金色箭頭：下一步去哪裡 */
 const guide=new T.Group();S.add(guide);{const g=M(GOLD,.4);const a=new T.Mesh(new T.ConeGeometry(.3,.55,20),g);a.rotation.x=PI;a.position.y=2.6;guide.add(a);const r=new T.Mesh(new T.TorusGeometry(.62,.05,8,32),g);r.rotation.x=PI/2;r.position.y=.06;guide.add(r)}
@@ -160,10 +175,10 @@ const step=t=>{const dt=Math.min(.05,Math.max(.001,t-last));last=t;let mv=false,
   if(doorGo){door=Math.min(1,door+dt/1.25);const e=door*door*(3-2*door);leaf[0].rotation.y=e*1.75;leaf[1].rotation.y=-e*1.75;if(door>.35){pos.z-=dt*2.2;mv=true}}
   if(zone=='bye')mv=queue(dt)||mv;
   me.root.position.copy(pos);act=busy?null:findAct();const A=$('act');if(A.hidden!=!act)A.hidden=!act;if(act&&A.textContent!=act[0])A.textContent=act[0];
-  const p=innerWidth<=innerHeight,cx=new T.Vector3(pos.x*.88,p?7.2:6.3,pos.z+8.8),lk=new T.Vector3(pos.x*.92,p?1.2:1.75,pos.z-1.8);if(!shot&&zone=='bye'&&inQ()){const s=Math.min(-pos.x*.5,p?3:4.4);cx.x+=s;lk.x+=s;if(p)cx.z+=3}if(!shot){let k=Math.min(1,Math.max(0,(12-(pos.z-{foyer:15,hall:-10.2,bye:44.4}[zone]))/6.5));k=k*k*(3-2*k);cx.y+=((p?5.4:4.1)-cx.y)*k;cx.z+=(p?1.2:2)*k;lk.y+=((p?2.3:2.75)-lk.y)*k}if(shot=='couple'){cx.set(p?.1:-.35,p?2.9:2.7,p?1.3:-1.1);lk.set(p?0:-.35,p?.35:.95,-8)}if(shot=='walk'){const z=HS.root.position.z;cx.set(0,p?4.2:3.5,z+(p?10.5:8.4));lk.set(0,p?.6:1.2,z)}if(shot=='clink'){cx.set(0,1.95,p?.7:-1.7);lk.set(0,p?1.5:1.62,-7)}if(shot=='snap'){cx.set(0,2.5,p?60:54.4);lk.set(0,p?.7:1.1,46.6)}if(doorGo){cx.set(0,4.2,pos.z+7);lk.set(0,2.6,pos.z-5)}
+  const p=innerWidth<=innerHeight,cx=new T.Vector3(pos.x*.88,p?7.2:6.3,pos.z+8.8),lk=new T.Vector3(pos.x*.92,p?1.2:1.75,pos.z-1.8);if(!shot&&zone=='bye'&&inQ()){const s=Math.min(-pos.x*.5,p?3:4.4);cx.x+=s;lk.x+=s;if(p)cx.z+=3}if(!shot){let k=Math.min(1,Math.max(0,(12-(pos.z-{foyer:15,hall:-10.2,bye:44.4}[zone]))/6.5));k=k*k*(3-2*k);cx.y+=((p?5.4:4.1)-cx.y)*k;cx.z+=(p?1.2:2)*k;lk.y+=((p?2.3:2.75)-lk.y)*k}if(shot=='seats'){const a=innerWidth/innerHeight,one=p&&pickT>=0,q=one?tables[pickT]:{x:0,z:p?3.5:4.2},D=one?Math.max(13,3.9/(.532*a)):p?14.8/(.532*a):Math.max(26,16.8/(.364*a));cx.set(q.x,D*.8,q.z+D*.6);lk.set(q.x,0,q.z)}S.fog.near=shot=='seats'?70:18;S.fog.far=shot=='seats'?95:38;if(shot=='couple'){cx.set(p?.1:-.35,p?2.9:2.7,p?1.3:-1.1);lk.set(p?0:-.35,p?.35:.95,-8)}if(shot=='walk'){const z=HS.root.position.z;cx.set(0,p?4.2:3.5,z+(p?10.5:8.4));lk.set(0,p?.6:1.2,z)}if(shot=='clink'){cx.set(0,1.95,p?.7:-1.7);lk.set(0,p?1.5:1.62,-7)}if(shot=='snap'){cx.set(0,2.5,p?60:54.4);lk.set(0,p?.7:1.1,46.6)}if(doorGo){cx.set(0,4.2,pos.z+7);lk.set(0,2.6,pos.z-5)}
   const k=snap?1:Math.min(1,dt*(shot=='clink'?6:shot?3:4.5));snap=false;cam.position.lerp(cx,k);look.lerp(lk,k);cam.lookAt(look);guideStep(t);ghosts();
   if(shot=='couple'&&!seat){pos.lerp(V.set(p?-1.7:-2.75,0,p?-5.5:-5.9).clone(),Math.min(1,dt*4));me.root.rotation.y=p?2.7:2.35}
-  for(const q of people){if(!q.home.visible)continue;q.root.visible=!q.off&&!((shot=='couple'||shot=='clink')&&q!=HS&&q!=YT&&(q.root.position.distanceTo(cam.position)<6.4||Math.abs(q.root.position.x)<3.4));if(q.eat!==undefined&&(q.eat-=dt)<-2.2)q.eat=3+Math.random()*8;anim(q,t,dt,q.w?((!busy||film)&&strollStep(q,dt)):!!q.mv);if(q.eat<0){q.b.rotation.x=Math.max(0,Math.sin(t*7))*.1;q.arms[0].rotation.x=-1.2-Math.sin(t*7)*.4}else q.b.rotation.x*=.8}
+  for(const q of people){if(!q.home.visible)continue;q.root.visible=!q.off&&!((shot=='couple'||shot=='clink')&&q!=HS&&q!=YT&&(q.root.position.distanceTo(cam.position)<6.4||Math.abs(q.root.position.x)<3.4));if(q.eat!==undefined&&(q.eat-=dt)<-2.2)q.eat=3+Math.random()*8;anim(q,t,dt,q.w?((!busy||film||picking)&&strollStep(q,dt)):!!q.mv);if(q.eat<0){q.b.rotation.x=Math.max(0,Math.sin(t*7))*.1;q.arms[0].rotation.x=-1.2-Math.sin(t*7)*.4}else q.b.rotation.x*=.8}
   eatStep(dt);exitStep(dt);ezStep(dt);{const v=!!done.horn&&!done.photo&&zone!='bye';if($('horn').hidden==v)$('horn').hidden=!v}
   if(seat){if((me.eat-=dt)<-2.6)me.eat=2.4;me.b.rotation.x=me.eat<0?Math.max(0,Math.sin(t*7))*.1:0}
   lant.forEach((g,i)=>g.rotation.z=Math.sin(t*.9+i)*.035);if(zone=='hall'&&Math.random()<dt*2.5)petals(1,pos.x,pos.z-4,16);chat(dt)}
@@ -196,7 +211,7 @@ const snapshot=pose=>{const hid=[...Q,...gone,cam3].filter(p=>p!=me);hid.forEach
  for(const p of[me,HB,YB]){p.b.rotation.set(0,0,0);p.b.position.y=0;p.feet.forEach(f=>f.position.set(f.position.x,.1,.1))}
  if(pose<2)me.arms.forEach((a,i)=>{a.rotation.set(-.25,0,(i?1:-1)*2.3);a.position.set((i?1:-1)*.78,.98,.12)});HB.arms[0].rotation.set(-.25,0,-2.15);if(pose==1){me.b.position.y=.62;me.feet[0].position.y=.55;me.feet[1].position.y=.6}
  lens.position.set(0,2.2,58);lens.lookAt(0,2.7,46.6);R.setPixelRatio(1);R.setSize(900,860,false);R.render(S,lens);
- const c=document.createElement('canvas');c.width=1000;c.height=1160;const x=c.getContext('2d');x.fillStyle='#fbf6ea';x.fillRect(0,0,1000,1160);x.drawImage(cv,50,50,900,860);x.fillStyle='#8c2723';x.textAlign='center';x.textBaseline='middle';x.font='58px Xi,"Noto Serif TC",serif';x.fillText('浩晟',372,985);x.fillText('湧婷',628,985);x.fillStyle='#c08a3e';x.fillText('&',500,983);x.fillStyle='#8c2723';x.font='32px Xi,"Noto Serif TC",serif';x.fillStyle='#8a6a58';x.fillText(myName?`與 ${call()} 合影留念`:'合影留念',500,1076);
+ const c=document.createElement('canvas');c.width=1000;c.height=1160;const x=c.getContext('2d');x.fillStyle='#fbf6ea';x.fillRect(0,0,1000,1160);x.drawImage(cv,50,50,900,860);x.fillStyle='#8c2723';x.textAlign='center';x.textBaseline='middle';x.font='58px Xi,"Noto Serif TC",serif';x.fillText('浩晟',372,985);x.fillText('湧婷',628,985);x.fillStyle='#c08a3e';x.fillText('&',500,983);x.fillStyle='#8c2723';x.font='32px Xi,"Noto Serif TC",serif';x.fillStyle='#8a6a58';x.fillText(myName?`與 ${call()} 合照留念`:'合照留念',500,1076);
  R.setPixelRatio(Math.min(devicePixelRatio,2));size();hid.forEach(p=>p.root.visible=!p.off);me.b.position.y=y0;me.arms.forEach((a,i)=>a.position.set((i?1:-1)*.7,.68,.06));R.render(S,cam);polar=c;return c};
 let pickPhoto=null;$('photoB').onclick=e=>{const b=e.target.closest('[data-r]');if(b&&pickPhoto){const f=pickPhoto;pickPhoto=null;f(b.dataset.r)}};
 addEventListener('page',e=>{if(e.detail==null&&pickPhoto){const f=pickPhoto;pickPhoto=null;f('ok')}});
@@ -205,10 +220,10 @@ async function photoTime(){busy=true;goal=null;shot='snap';$('hud').classList.ad
   for(const n of[3,2,1]){$('cd').innerHTML=`<span><small>${k==1?'給我一個搞笑的表情！':'來笑一個！'}</small>${n}</span>`;await wait(650)}$('cd').textContent='';if(k==1)me.jump=.55;await wait(k==1?230:60);const c=snapshot(k);done.shots=1;flash();cam3.cheer=.4;await wait(500);me.up=false;
   $('polar').src=c.toDataURL('image/jpeg',.92);$('psave').href=$('psave2').href=$('polar2').src=$('polar').src;open_('photo');r=await new Promise(f=>pickPhoto=f);if(opened)close_();busy=true;$('hud').classList.add('q')}
  me.root.rotation.y=.5;YB.cheer=.8;me.setHold('_喜糖');cfg.hold='_喜糖';petals(70,0,47.5);
- const own=guest_.side=='男方親友',[N1,B1,N2,B2]=own?['浩晟',HB,'湧婷',YB]:['湧婷',YB,'浩晟',HB],candy=`這包喜糖請${y}帶回家，祝${y}天天甜甜蜜蜜。`;
+ const own=guest_.side=='男方親友',[N1,B1,N2,B2]=own?['浩晟',HB,'湧婷',YB]:['湧婷',YB,'浩晟',HB],candy=`跟${y}分享我們的喜糖，祝${y}甜甜蜜蜜、幸福平安。`;
  if(elder()){B1.cheer=.8;await say(N1,parent_()?`${call()}，謝謝您把我養大，一路陪我走到今天。有您在，我們好幸福。`:guest_.title=='老師'?'謝謝老師一路的教導和照顧，也謝謝您今天來參加我們的婚禮。':`謝謝${call()}看著我們長大，也謝謝您今天來參加我們的婚禮。`);B2.cheer=.8;await say(N2,`${call()}，${candy}`);await say(N1,parent_()?`${call()}，您今天辛苦了，好好休息！`:`${call()}路上小心，我們有空再去看您！`)}
  else{await say('湧婷',`${call()}，謝謝${y}今天來！${candy}`);HB.cheer=.8;await say('浩晟',`${call()}路上小心，我們下次再聚！`)}
- turn=null;told=-1;done.photo=1;hush();pos.set(5.9,0,49);me.root.rotation.y=.5;{const br=document.createElement('br');br.className='m';$('thY').replaceChildren(`${call()}，願${y}平安健康、`,br,'所愛皆在身旁，')};petals(120,5.9,49,9);open_('thanks')}
+ turn=null;told=-1;done.photo=1;hush();pos.set(5.9,0,49);me.root.rotation.y=.5;$('thY').textContent=`${call()}，祝福您幸福平安，`;petals(120,5.9,49,9);open_('thanks')}
 $('thB').onclick=e=>{const b=e.target.closest('[data-g]');if(!b)return;close_();({leave:leaveSite,hall:toHall,foyer:toFoyer})[b.dataset.g]()};
 build();draw();setMode('make');Promise.race([document.fonts.load('26px Xi',$('hello').textContent),wait(3000)]).catch(()=>{}).then(()=>requestAnimationFrame(()=>$('hello')?.classList.add('on')));$('helloN').onclick=()=>{musicOn();$('hello').classList.remove('pick');$('hello1').hidden=true;$('hello2').hidden=false;$('helloB').focus({preventScroll:true})};$('helloE').onclick=()=>{musicOn();setEasy(true);$('hello').remove();me.cheer=.6};$('helloB').onclick=()=>{$('hello').remove();me.cheer=.6};if(location.hash!='#still')requestAnimationFrame(tick);
 document.fonts.load('88px Xi','琴').catch(()=>{}).then(signs);
